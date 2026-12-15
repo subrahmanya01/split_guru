@@ -1,0 +1,16 @@
+# .NET build artifacts & IDE files
+**/bin/
+**/obj/
+**/.vs/
+*.user
+*.suo
+
+# Node / Angular
+**/node_modules/
+**/dist/
+**/.angular/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log

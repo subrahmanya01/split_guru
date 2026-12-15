@@ -1,6 +1,0 @@
-{
-  "SplitGuru.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\subgb\\source\\SplitGuru\\backend\\src\\SplitGuru.Api",
-  "SplitGuru.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\subgb\\source\\SplitGuru\\backend\\src\\SplitGuru.Application",
-  "SplitGuru.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\subgb\\source\\SplitGuru\\backend\\src\\SplitGuru.Domain",
-  "SplitGuru.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\subgb\\source\\SplitGuru\\backend\\src\\SplitGuru.Infrastructure"
-}
