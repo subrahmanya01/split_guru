@@ -134,25 +134,42 @@ public sealed class ReportAndDashboardService
         var mapped = await _expenseService.MapExpensesAsync(actorUserId, expenses, ct);
 
         var sb = new StringBuilder();
-        sb.AppendLine("ExpenseId,Date,Description,Group,Category,Currency,TotalAmount,YourNetImpact,SplitMethod,CreatedBy");
+        sb.AppendLine("Date,Description,Group,Category,Currency,TotalAmount,YouPaid,YourShare,YourNetImpact,SplitMethod,Payers,ParticipantShares,Notes,CreatedBy,ExpenseId");
 
-        foreach (var exp in mapped.OrderByDescending(e => e.ExpenseDate))
+        foreach (var exp in mapped.OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.CreatedAt))
         {
             var scale = exp.Currency.Equals("JPY", StringComparison.OrdinalIgnoreCase) ? 1m : 100m;
-            var total = (exp.TotalAmountMinor / scale).ToString("0.00", CultureInfo.InvariantCulture);
-            var impact = (exp.CurrentUserNetImpactMinor / scale).ToString("0.00", CultureInfo.InvariantCulture);
+            var format = exp.Currency.Equals("JPY", StringComparison.OrdinalIgnoreCase) ? "0" : "0.00";
+
+            var youPaidMinor = exp.Payers.Where(p => p.UserId == actorUserId).Sum(p => p.AmountMinor);
+            var yourShareMinor = exp.Splits.Where(s => s.UserId == actorUserId).Sum(s => s.ShareMinor);
+
+            var total = (exp.TotalAmountMinor / scale).ToString(format, CultureInfo.InvariantCulture);
+            var youPaid = (youPaidMinor / scale).ToString(format, CultureInfo.InvariantCulture);
+            var yourShare = (yourShareMinor / scale).ToString(format, CultureInfo.InvariantCulture);
+            var impact = (exp.CurrentUserNetImpactMinor / scale).ToString(format, CultureInfo.InvariantCulture);
+
+            var payersSummary = string.Join("; ", exp.Payers.Select(p =>
+                $"{p.DisplayName}: {(p.AmountMinor / scale).ToString(format, CultureInfo.InvariantCulture)}"));
+            var splitsSummary = string.Join("; ", exp.Splits.Select(s =>
+                $"{s.DisplayName}: {(s.ShareMinor / scale).ToString(format, CultureInfo.InvariantCulture)}"));
 
             sb.AppendLine(string.Join(",",
-                CsvEscape(exp.Id),
                 CsvEscape(exp.ExpenseDate),
-                CsvEscape(exp.Description),
-                CsvEscape(exp.GroupName ?? "Direct"),
+                CsvEscapeText(exp.Description),
+                CsvEscapeText(exp.GroupName ?? "Direct"),
                 CsvEscape(exp.Category.ToString()),
                 CsvEscape(exp.Currency),
                 total,
+                youPaid,
+                yourShare,
                 impact,
                 CsvEscape(exp.SplitMethod.ToString()),
-                CsvEscape(exp.CreatedByName)));
+                CsvEscapeText(payersSummary),
+                CsvEscapeText(splitsSummary),
+                CsvEscapeText(exp.Notes ?? string.Empty),
+                CsvEscapeText(exp.CreatedByName),
+                CsvEscape(exp.Id)));
         }
 
         return sb.ToString();
@@ -203,6 +220,15 @@ public sealed class ReportAndDashboardService
         }
 
         return query.ToList();
+    }
+
+    private static string CsvEscapeText(string value)
+    {
+        if (!string.IsNullOrEmpty(value) && (value[0] == '=' || value[0] == '+' || value[0] == '-' || value[0] == '@'))
+        {
+            value = "'" + value;
+        }
+        return CsvEscape(value);
     }
 
     private static string CsvEscape(string value)

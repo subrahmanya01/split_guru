@@ -10,11 +10,15 @@ import {
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
 import {
   EXPENSE_CATEGORIES,
   SUPPORTED_CURRENCIES,
+  avatarColorClass,
   extractErrorMessage,
   fromMinorUnits,
+  getInitials,
+  offsetIsoDate,
   toMinorUnits,
   todayIsoDate,
 } from '../../core/utils/formatters';
@@ -39,35 +43,35 @@ interface PersonOption {
     <div class="max-w-3xl space-y-6">
       <div class="flex items-center justify-between">
         <div>
-          <h1 class="text-2xl font-bold text-slate-900">
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">
             {{ isEdit() ? 'Edit Expense' : duplicateId ? 'Duplicate Expense' : 'Add Expense' }}
           </h1>
-          <p class="text-sm text-slate-500">Split between a group or directly with friends using any split method.</p>
+          <p class="text-sm text-slate-500 mt-0.5">Split between a group or directly with friends using any split method.</p>
         </div>
-        <a routerLink="/expenses" class="text-sm text-slate-600 hover:underline">Cancel</a>
+        <a routerLink="/expenses" class="sg-btn-secondary py-2 px-3.5 text-xs">Cancel</a>
       </div>
 
       @if (error()) {
-        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">{{ error() }}</div>
+        <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">{{ error() }}</div>
       }
 
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-6">
+      <div class="sg-card p-6 sm:p-8 space-y-6">
         <!-- Scope selection -->
         @if (!isEdit()) {
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-100">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-6 border-b border-slate-100">
             <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1">Expense type</label>
-              <div class="flex gap-2">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Expense scope</label>
+              <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
                 <button type="button" (click)="setMode('group')"
-                  class="flex-1 py-2 rounded-xl text-sm font-semibold border transition"
-                  [class.bg-emerald-50]="mode === 'group'" [class.border-emerald-500]="mode === 'group'" [class.text-emerald-700]="mode === 'group'"
-                  [class.border-slate-200]="mode !== 'group'">
+                  class="py-2 rounded-lg text-xs font-bold transition"
+                  [class.bg-white]="mode === 'group'" [class.text-slate-900]="mode === 'group'" [class.shadow-xs]="mode === 'group'"
+                  [class.text-slate-500]="mode !== 'group'">
                   Group Expense
                 </button>
                 <button type="button" (click)="setMode('direct')"
-                  class="flex-1 py-2 rounded-xl text-sm font-semibold border transition"
-                  [class.bg-emerald-50]="mode === 'direct'" [class.border-emerald-500]="mode === 'direct'" [class.text-emerald-700]="mode === 'direct'"
-                  [class.border-slate-200]="mode !== 'direct'">
+                  class="py-2 rounded-lg text-xs font-bold transition"
+                  [class.bg-white]="mode === 'direct'" [class.text-slate-900]="mode === 'direct'" [class.shadow-xs]="mode === 'direct'"
+                  [class.text-slate-500]="mode !== 'direct'">
                   Direct Friend
                 </button>
               </div>
@@ -75,9 +79,8 @@ interface PersonOption {
 
             @if (mode === 'group') {
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">Select Group</label>
-                <select [(ngModel)]="selectedGroupId" (ngModelChange)="onGroupChange($event)"
-                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Select Group</label>
+                <select [(ngModel)]="selectedGroupId" (ngModelChange)="onGroupChange($event)" class="sg-input">
                   <option value="">Choose a group...</option>
                   @for (g of groups(); track g.id) {
                     <option [value]="g.id">{{ g.name }} ({{ g.defaultCurrency }})</option>
@@ -86,9 +89,8 @@ interface PersonOption {
               </div>
             } @else {
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">Select Friend</label>
-                <select [(ngModel)]="selectedFriendId" (ngModelChange)="onFriendChange($event)"
-                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Select Friend</label>
+                <select [(ngModel)]="selectedFriendId" (ngModelChange)="onFriendChange($event)" class="sg-input">
                   <option value="">Choose a friend...</option>
                   @for (f of friends(); track f.userId) {
                     <option [value]="f.userId">{{ f.displayName }} ({{ f.email }})</option>
@@ -102,34 +104,38 @@ interface PersonOption {
         <!-- Core fields -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="sm:col-span-2">
-            <label class="block text-sm font-medium text-slate-700 mb-1">Description</label>
-            <input type="text" [(ngModel)]="description" placeholder="e.g. Dinner at Fisherman's Wharf"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Description</label>
+            <input type="text" [(ngModel)]="description" placeholder="e.g. Dinner at Fisherman's Wharf" class="sg-input" />
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Total amount</label>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Total amount</label>
             <div class="flex gap-2">
-              <select [(ngModel)]="currency" class="w-24 px-2.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium">
+              <select [(ngModel)]="currency" class="w-24 px-2.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold">
                 @for (c of currencies; track c) {
                   <option [value]="c">{{ c }}</option>
                 }
               </select>
               <input type="number" step="0.01" min="0.01" [(ngModel)]="totalMajor" (ngModelChange)="onTotalChange()"
-                placeholder="0.00"
-                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
+                placeholder="0.00" class="sg-input flex-1 font-semibold tabular-nums" />
             </div>
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Date</label>
-            <input type="date" [(ngModel)]="expenseDate"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Date</label>
+              <div class="flex gap-1.5">
+                <button type="button" (click)="expenseDate = today()" class="text-[11px] font-semibold text-emerald-600 hover:underline">Today</button>
+                <span class="text-slate-300">·</span>
+                <button type="button" (click)="expenseDate = yesterday()" class="text-[11px] font-semibold text-slate-500 hover:underline">Yesterday</button>
+              </div>
+            </div>
+            <input type="date" [(ngModel)]="expenseDate" class="sg-input" />
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Category</label>
-            <select [(ngModel)]="category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Category</label>
+            <select [(ngModel)]="category" class="sg-input">
               @for (cat of categories; track cat) {
                 <option [value]="cat">{{ cat }}</option>
               }
@@ -137,92 +143,93 @@ interface PersonOption {
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Notes (optional)</label>
-            <input type="text" [(ngModel)]="notes" placeholder="Receipt ref or details"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Notes (optional)</label>
+            <input type="text" [(ngModel)]="notes" placeholder="Receipt ref or details" class="sg-input" />
           </div>
         </div>
 
         <!-- Payers section -->
         @if (people().length > 0) {
-          <div class="space-y-3 pt-4 border-t border-slate-100">
+          <div class="space-y-3 pt-5 border-t border-slate-100">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-slate-900">Who paid? (supports multiple payers)</h2>
-              <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                <input type="checkbox" [(ngModel)]="multiPayerMode" (ngModelChange)="onMultiPayerToggle($event)" />
+              <h2 class="text-sm font-bold text-slate-900">Who paid?</h2>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+                <input type="checkbox" [(ngModel)]="multiPayerMode" (ngModelChange)="onMultiPayerToggle($event)" class="accent-emerald-600" />
                 <span>Multiple payers</span>
               </label>
             </div>
 
             @if (!multiPayerMode) {
-              <select [(ngModel)]="singlePayerId" (ngModelChange)="onSinglePayerChange($event)"
-                class="w-full sm:w-72 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+              <select [(ngModel)]="singlePayerId" (ngModelChange)="onSinglePayerChange($event)" class="sg-input sm:w-80">
                 @for (p of people(); track p.userId) {
                   <option [value]="p.userId">{{ p.displayName }}</option>
                 }
               </select>
             } @else {
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 @for (p of people(); track p.userId) {
-                  <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 gap-3">
-                    <span class="text-sm text-slate-800 truncate">{{ p.displayName }}</span>
+                  <div class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50/50 gap-3">
+                    <span class="text-sm font-medium text-slate-800 truncate">{{ p.displayName }}</span>
                     <input type="number" step="0.01" min="0" [(ngModel)]="p.paidMajor"
-                      class="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm text-right" />
+                      class="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-sm text-right font-semibold tabular-nums" />
                   </div>
                 }
               </div>
-              <div class="text-xs" [class.text-emerald-600]="payerDiffMinor() === 0" [class.text-rose-600]="payerDiffMinor() !== 0">
-                Payers sum: {{ payerSumMinor() | money: currency }} / {{ totalMinor() | money: currency }}
+              <div class="text-xs font-semibold tabular-nums" [class.text-emerald-600]="payerDiffMinor() === 0" [class.text-rose-600]="payerDiffMinor() !== 0">
+                Payers total: {{ payerSumMinor() | money: currency }} / {{ totalMinor() | money: currency }}
               </div>
             }
           </div>
 
           <!-- Split Method & Participants -->
-          <div class="space-y-4 pt-4 border-t border-slate-100">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <h2 class="text-sm font-semibold text-slate-900">Split between participants</h2>
-              <div class="flex flex-wrap gap-1.5">
+          <div class="space-y-4 pt-5 border-t border-slate-100">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <h2 class="text-sm font-bold text-slate-900">Split between participants</h2>
+              <div class="inline-flex bg-slate-100 p-1 rounded-xl gap-1">
                 @for (m of splitMethods; track m) {
                   <button type="button" (click)="setSplitMethod(m)"
-                    class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition"
-                    [class.bg-slate-900]="splitMethod === m" [class.text-white]="splitMethod === m" [class.border-slate-900]="splitMethod === m"
-                    [class.border-slate-200]="splitMethod !== m" [class.text-slate-700]="splitMethod !== m">
+                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition"
+                    [class.bg-slate-900]="splitMethod === m" [class.text-white]="splitMethod === m" [class.shadow-xs]="splitMethod === m"
+                    [class.text-slate-600]="splitMethod !== m">
                     {{ m }}
                   </button>
                 }
               </div>
             </div>
 
-            <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+            <div class="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
               @for (p of people(); track p.userId) {
-                <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
-                  <label class="inline-flex items-center gap-2.5 cursor-pointer">
-                    <input type="checkbox" [(ngModel)]="p.selected" (ngModelChange)="recalcPreview()" />
-                    <span class="text-sm font-medium text-slate-900">{{ p.displayName }}</span>
+                <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                  <label class="inline-flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox" [(ngModel)]="p.selected" (ngModelChange)="recalcPreview()" class="accent-emerald-600 w-4 h-4" />
+                    <span [class]="'w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center ring-1 shrink-0 ' + avatarColor(p.displayName)">
+                      {{ initials(p.displayName) }}
+                    </span>
+                    <span class="text-sm font-semibold text-slate-900">{{ p.displayName }}</span>
                   </label>
 
                   @if (p.selected) {
                     <div class="flex items-center gap-3 justify-end">
                       @if (splitMethod === 'Exact') {
-                        <div class="flex items-center gap-1">
-                          <span class="text-xs text-slate-500">{{ currency }}</span>
+                        <div class="flex items-center gap-1.5">
+                          <span class="text-xs font-semibold text-slate-400">{{ currency }}</span>
                           <input type="number" step="0.01" min="0" [(ngModel)]="p.exactMajor" (ngModelChange)="recalcPreview()"
-                            class="w-28 px-2.5 py-1 rounded-lg border border-slate-300 text-sm text-right" />
+                            class="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm text-right font-semibold tabular-nums" />
                         </div>
                       } @else if (splitMethod === 'Percentage') {
-                        <div class="flex items-center gap-1">
+                        <div class="flex items-center gap-1.5">
                           <input type="number" step="0.01" min="0" max="100" [(ngModel)]="p.percentage" (ngModelChange)="recalcPreview()"
-                            class="w-24 px-2.5 py-1 rounded-lg border border-slate-300 text-sm text-right" />
-                          <span class="text-xs text-slate-500">%</span>
+                            class="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm text-right font-semibold tabular-nums" />
+                          <span class="text-xs font-semibold text-slate-500">%</span>
                         </div>
                       } @else if (splitMethod === 'Ratio') {
-                        <div class="flex items-center gap-1">
+                        <div class="flex items-center gap-1.5">
                           <input type="number" step="1" min="1" [(ngModel)]="p.ratio" (ngModelChange)="recalcPreview()"
-                            class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 text-sm text-right" />
+                            class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm text-right font-semibold tabular-nums" />
                           <span class="text-xs text-slate-500">shares</span>
                         </div>
                       }
-                      <span class="text-sm font-semibold text-emerald-700 w-24 text-right">
+                      <span class="text-sm font-bold text-emerald-700 w-24 text-right tabular-nums">
                         {{ previewShareFor(p.userId) | money: currency }}
                       </span>
                     </div>
@@ -232,19 +239,14 @@ interface PersonOption {
             </div>
           </div>
         } @else {
-          <div class="p-4 rounded-xl bg-slate-50 text-sm text-slate-500 text-center">
-            Select a group or friend above to load participants.
+          <div class="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-sm text-slate-500 text-center">
+            Select a group or friend above to load participants and calculate shares.
           </div>
         }
 
-        <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
-          <a routerLink="/expenses" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">Cancel</a>
-          <button
-            type="button"
-            (click)="submit()"
-            [disabled]="saving()"
-            class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold shadow-sm"
-          >
+        <div class="flex justify-end gap-3 pt-5 border-t border-slate-100">
+          <a routerLink="/expenses" class="sg-btn-secondary">Cancel</a>
+          <button type="button" (click)="submit()" [disabled]="saving()" class="sg-btn-primary px-6">
             {{ saving() ? 'Saving...' : isEdit() ? 'Update Expense' : 'Save Expense' }}
           </button>
         </div>
@@ -257,6 +259,7 @@ export class ExpenseFormComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
 
   protected readonly categories = EXPENSE_CATEGORIES;
   protected readonly currencies = SUPPORTED_CURRENCIES;
@@ -294,6 +297,22 @@ export class ExpenseFormComponent implements OnInit {
   protected readonly payerDiffMinor = computed(() => this.totalMinor() - this.payerSumMinor());
 
   private readonly idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : `idem-${Date.now()}`;
+
+  avatarColor(seed: string): string {
+    return avatarColorClass(seed);
+  }
+
+  initials(name: string): string {
+    return getInitials(name);
+  }
+
+  today(): string {
+    return todayIsoDate();
+  }
+
+  yesterday(): string {
+    return offsetIsoDate(-1);
+  }
 
   ngOnInit(): void {
     const me = this.auth.currentUser();
@@ -594,6 +613,7 @@ export class ExpenseFormComponent implements OnInit {
         .subscribe({
           next: (updated) => {
             this.saving.set(false);
+            this.toast.success('Expense updated.');
             void this.router.navigate(['/expenses', updated.id]);
           },
           error: (err) => {
@@ -619,6 +639,7 @@ export class ExpenseFormComponent implements OnInit {
         .subscribe({
           next: (created) => {
             this.saving.set(false);
+            this.toast.success('Expense saved and balances updated.');
             void this.router.navigate(['/expenses', created.id]);
           },
           error: (err) => {

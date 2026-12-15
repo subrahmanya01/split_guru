@@ -3,74 +3,104 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { SUPPORTED_CURRENCIES, extractErrorMessage } from '../../core/utils/formatters';
+import { BrandLogoComponent } from '../../shared/components/brand-logo.component';
 
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BrandLogoComponent],
   template: `
-    <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-slate-100 p-4">
-      <div class="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-200 p-8 space-y-6">
-        <div class="text-center space-y-2">
-          <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center mx-auto shadow">SG</div>
-          <h1 class="text-2xl font-bold text-slate-900">Create your SplitGuru account</h1>
-          <p class="text-sm text-slate-500">Split group trips, rent, and everyday bills effortlessly.</p>
+    <div class="min-h-screen grid lg:grid-cols-2 bg-white">
+      <div class="hidden lg:flex flex-col justify-between bg-[#0B1614] text-white p-12 relative overflow-hidden">
+        <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-emerald-500/15 blur-3xl"></div>
+        <div class="relative">
+          <app-brand-logo [size]="42" theme="dark" />
         </div>
 
-        @if (error()) {
-          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">{{ error() }}</div>
-        }
+        <div class="relative space-y-5 max-w-md">
+          <h2 class="font-display text-4xl font-extrabold leading-tight">Everything you need to stay square with friends.</h2>
+          <ul class="space-y-3 text-sm text-slate-300">
+            <li class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs">✓</span>
+              <span>Equal, exact, percentage, and ratio-based splitting</span>
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs">✓</span>
+              <span>Multi-payer support and simplified group debts</span>
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs">✓</span>
+              <span>Full &amp; partial settlements with recipient confirmation</span>
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs">✓</span>
+              <span>Monthly reports and CSV transaction exports</span>
+            </li>
+          </ul>
+        </div>
 
-        <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-slate-700 mb-1">Display name</label>
-              <input type="text" formControlName="displayName" placeholder="Aarav Sharma"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
-            </div>
+        <div class="relative text-xs text-slate-400">Free for personal groups, flatmates, trips, and couples.</div>
+      </div>
 
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
-              <input type="email" formControlName="email" placeholder="aarav@example.com"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
-            </div>
-
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1">Password (min 8 chars)</label>
-              <input type="password" formControlName="password" placeholder="••••••••"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
-            </div>
-
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1">Preferred currency</label>
-              <select formControlName="preferredCurrency"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm bg-white">
-                @for (c of currencies; track c) {
-                  <option [value]="c">{{ c }}</option>
-                }
-              </select>
-            </div>
-
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-medium text-slate-700 mb-1">Phone number (optional)</label>
-              <input type="tel" formControlName="phoneNumber" placeholder="+91 98765 43210"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
-            </div>
+      <div class="flex items-center justify-center p-6 sm:p-10 bg-[#F6F8FA] dark:bg-[#070D0C]">
+        <div class="w-full max-w-lg space-y-6">
+          <div class="lg:hidden flex justify-center">
+            <app-brand-logo [size]="40" theme="auto" />
           </div>
 
-          <button
-            type="submit"
-            [disabled]="form.invalid || loading()"
-            class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-sm transition shadow-sm"
-          >
-            {{ loading() ? 'Creating account...' : 'Create account' }}
-          </button>
-        </form>
+          <div class="space-y-1 text-center lg:text-left">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Create your account</h1>
+            <p class="text-sm text-slate-500">Get started in under a minute.</p>
+          </div>
 
-        <p class="text-center text-sm text-slate-600">
-          Already have an account?
-          <a routerLink="/login" class="font-semibold text-emerald-600 hover:underline">Sign in</a>
-        </p>
+          <div class="sg-card p-6 sm:p-8 space-y-5">
+            @if (error()) {
+              <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">{{ error() }}</div>
+            }
+
+            <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Display name</label>
+                  <input type="text" formControlName="displayName" placeholder="Aarav Sharma" class="sg-input" />
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Email address</label>
+                  <input type="email" formControlName="email" autocomplete="email" placeholder="aarav@example.com" class="sg-input" />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Password (8+ chars)</label>
+                  <input type="password" formControlName="password" autocomplete="new-password" placeholder="••••••••" class="sg-input" />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Default currency</label>
+                  <select formControlName="preferredCurrency" class="sg-input">
+                    @for (c of currencies; track c) {
+                      <option [value]="c">{{ c }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Phone number (optional)</label>
+                  <input type="tel" formControlName="phoneNumber" placeholder="+91 98765 43210" class="sg-input" />
+                </div>
+              </div>
+
+              <button type="submit" [disabled]="form.invalid || loading()" class="sg-btn-primary w-full py-3">
+                {{ loading() ? 'Creating account...' : 'Create account' }}
+              </button>
+            </form>
+          </div>
+
+          <p class="text-center text-sm text-slate-600">
+            Already have an account?
+            <a routerLink="/login" class="font-semibold text-emerald-600 hover:underline">Sign in</a>
+          </p>
+        </div>
       </div>
     </div>
   `,

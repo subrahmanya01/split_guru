@@ -81,7 +81,12 @@ public sealed class ReportsAndDashboardController : ControllerBase
         CancellationToken ct = default)
     {
         var csv = await _reports.ExportExpensesCsvAsync(User.GetRequiredUserId(), fromDate, toDate, groupId, ct);
-        return File(Encoding.UTF8.GetBytes(csv), "text/csv", $"splitguru-expenses-{DateTime.UtcNow:yyyyMMdd}.csv");
+        var preamble = Encoding.UTF8.GetPreamble();
+        var body = Encoding.UTF8.GetBytes(csv);
+        var bytes = new byte[preamble.Length + body.Length];
+        Buffer.BlockCopy(preamble, 0, bytes, 0, preamble.Length);
+        Buffer.BlockCopy(body, 0, bytes, preamble.Length, body.Length);
+        return File(bytes, "text/csv; charset=utf-8", $"splitguru-expenses-{DateTime.UtcNow:yyyyMMdd}.csv");
     }
 }
 

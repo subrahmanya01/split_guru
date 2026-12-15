@@ -56,11 +56,23 @@ export function formatMoney(minorAmount: number, currency = 'INR', showSign = fa
 }
 
 export function todayIsoDate(): string {
+  return offsetIsoDate(0);
+}
+
+export function offsetIsoDate(daysOffset: number): string {
   const now = new Date();
+  now.setDate(now.getDate() + daysOffset);
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function startOfMonthIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}-01`;
 }
 
 export function extractErrorMessage(err: unknown): string {
@@ -73,4 +85,29 @@ export function extractErrorMessage(err: unknown): string {
   if (httpErr.error?.title) return httpErr.error.title;
   if (httpErr.message) return httpErr.message;
   return 'Request failed. Please try again.';
+}
+
+const AVATAR_PALETTES = [
+  'bg-emerald-100 text-emerald-700 ring-emerald-200/70',
+  'bg-sky-100 text-sky-700 ring-sky-200/70',
+  'bg-indigo-100 text-indigo-700 ring-indigo-200/70',
+  'bg-amber-100 text-amber-800 ring-amber-200/70',
+  'bg-rose-100 text-rose-700 ring-rose-200/70',
+  'bg-teal-100 text-teal-700 ring-teal-200/70',
+];
+
+export function avatarColorClass(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
+}
+
+export function getInitials(name: string): string {
+  const parts = (name || 'U').trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return (parts[0] || 'U').slice(0, 2).toUpperCase();
 }
