@@ -1,4 +1,4 @@
 export const environment = {
   production: true,
-  apiBaseUrl: '',
+  apiBaseUrl: 'https://splitguru-a0hnawbzc7cnfzdy.eastasia-01.azurewebsites.net',
 };
