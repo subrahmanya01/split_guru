@@ -33,12 +33,17 @@ public static class DependencyInjection
             : configuration.GetConnectionString("DefaultConnection")
               ?? Environment.GetEnvironmentVariable("DATABASE_URL");
 
-        var usePostgres = !string.Equals(dbOptions.Provider, "InMemory", StringComparison.OrdinalIgnoreCase)
-                          && !string.IsNullOrWhiteSpace(rawConnString);
+        var useInMemory = string.Equals(dbOptions.Provider, "InMemory", StringComparison.OrdinalIgnoreCase);
 
-        if (usePostgres)
+        if (!useInMemory)
         {
-            var normalizedConn = PostgresConnectionStringHelper.Normalize(rawConnString!);
+            if (string.IsNullOrWhiteSpace(rawConnString))
+            {
+                throw new InvalidOperationException(
+                    "PostgreSQL connection string is missing. Configure Database:ConnectionString, ConnectionStrings:DefaultConnection, or DATABASE_URL, or set Database:Provider to 'InMemory'.");
+            }
+
+            var normalizedConn = PostgresConnectionStringHelper.Normalize(rawConnString);
 
             services.AddDbContext<SplitGuruDbContext>(options =>
             {

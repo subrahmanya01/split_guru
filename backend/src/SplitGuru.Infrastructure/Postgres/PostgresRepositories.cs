@@ -14,8 +14,16 @@ public sealed class PostgresDbInitializer
 
     public PostgresDbInitializer(SplitGuruDbContext db) => _db = db;
 
-    public Task InitializeAsync(CancellationToken ct = default) =>
-        _db.Database.EnsureCreatedAsync(ct);
+    public async Task InitializeAsync(CancellationToken ct = default)
+    {
+        var script = _db.Database.GenerateCreateScript();
+        var idempotentScript = script
+            .Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", StringComparison.Ordinal)
+            .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ", StringComparison.Ordinal)
+            .Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", StringComparison.Ordinal);
+
+        await _db.Database.ExecuteSqlRawAsync(idempotentScript, ct);
+    }
 }
 
 internal static class PostgresErrorHelpers
