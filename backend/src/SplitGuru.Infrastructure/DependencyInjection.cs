@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SplitGuru.Application.Interfaces;
 using SplitGuru.Application.Services;
 using SplitGuru.Domain.Services;
+using SplitGuru.Infrastructure.AI;
 using SplitGuru.Infrastructure.Configuration;
 using SplitGuru.Infrastructure.InMemory;
 using SplitGuru.Infrastructure.Postgres;
@@ -17,6 +18,7 @@ public static class DependencyInjection
     {
         services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<AzureFoundryOptions>(configuration.GetSection(AzureFoundryOptions.SectionName));
 
         // Pure domain engines
         services.AddSingleton<SplitCalculator>();
@@ -89,6 +91,7 @@ public static class DependencyInjection
         services.AddScoped<BalanceQueryService>();
         services.AddScoped<ReportAndDashboardService>();
         services.AddScoped<AdminService>();
+        services.AddScoped<IAiExpenseAssistantService, AzureFoundryExpenseAgentService>();
 
         return services;
     }

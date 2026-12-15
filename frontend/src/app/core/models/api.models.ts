@@ -427,3 +427,40 @@ export interface AdminUser {
   emailVerified: boolean;
   createdAt: string;
 }
+
+export interface AiStatus {
+  configured: boolean;
+  model: string;
+  provider: string;
+  message?: string | null;
+}
+
+export interface ParseAiExpenseRequest {
+  input: string;
+  defaultGroupId?: string | null;
+  inputMode?: 'voice' | 'text';
+}
+
+export interface AiResolvedParticipant {
+  userId: string;
+  displayName: string;
+  roleHint?: string | null;
+}
+
+export interface ParsedExpenseDraft {
+  groupId?: string | null;
+  groupName?: string | null;
+  description: string;
+  totalAmountMinor: number;
+  currency: string;
+  expenseDate: string;
+  category: ExpenseCategory;
+  notes?: string | null;
+  splitMethod: SplitMethod;
+  payers: ExpensePayerInput[];
+  splits: ExpenseSplitInput[];
+  confidence: number;
+  assistantSummary: string;
+  warnings: string[];
+  matchedParticipants: AiResolvedParticipant[];
+}

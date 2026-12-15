@@ -1,11 +1,13 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, NgZone, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  AiStatus,
   ExpenseCategory,
   ExpenseSplitInput,
   Friend,
   Group,
+  ParsedExpenseDraft,
   SplitMethod,
 } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
@@ -35,6 +37,25 @@ interface PersonOption {
   ratio: number;
 }
 
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+interface SpeechRecognitionResultEvent {
+  results: ArrayLike<{
+    isFinal: boolean;
+    0: { transcript: string };
+  }>;
+}
+
 @Component({
   selector: 'app-expense-form',
   standalone: true,
@@ -43,13 +64,178 @@ interface PersonOption {
     <div class="max-w-3xl space-y-6">
       <div class="flex items-center justify-between">
         <div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100">
             {{ isEdit() ? 'Edit Expense' : duplicateId ? 'Duplicate Expense' : 'Add Expense' }}
           </h1>
-          <p class="text-sm text-slate-500 mt-0.5">Split between a group or directly with friends using any split method.</p>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Speak or type naturally with AI, or fill in the details manually.</p>
         </div>
         <a routerLink="/expenses" class="sg-btn-secondary py-2 px-3.5 text-xs">Cancel</a>
       </div>
+
+      @if (!isEdit() && !duplicateId) {
+        <div class="sg-card p-4 sm:p-6 space-y-4 border-emerald-500/25 dark:border-emerald-400/20 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/40 dark:from-emerald-950/35 dark:via-[#101D1A] dark:to-teal-950/25">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                <svg class="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">Quick Add by Voice or Text</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Powered by Azure AI Foundry · {{ aiStatus()?.model || 'gpt-4.1-mini' }}</p>
+              </div>
+            </div>
+
+            @if (aiStatus(); as st) {
+              <span
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                [class.bg-emerald-500/15]="st.configured"
+                [class.text-emerald-700]="st.configured"
+                [class.dark:text-emerald-300]="st.configured"
+                [class.bg-amber-500/15]="!st.configured"
+                [class.text-amber-700]="!st.configured"
+                [class.dark:text-amber-300]="!st.configured"
+              >
+                <span class="w-1.5 h-1.5 rounded-full" [class.bg-emerald-500]="st.configured" [class.bg-amber-500]="!st.configured"></span>
+                {{ st.configured ? 'AI Ready' : 'Credentials Needed' }}
+              </span>
+            }
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+              <textarea
+                rows="2"
+                [(ngModel)]="aiInput"
+                (input)="lastInputMode = 'text'"
+                (keydown.enter)="onAiEnterKey($event)"
+                [disabled]="aiParsing()"
+                placeholder='Say or type: "Dinner ₹1200 with Rahul and Priya split equally today"'
+                class="sg-input pr-12 resize-none min-h-[56px]"
+              ></textarea>
+              <button
+                type="button"
+                (click)="toggleVoiceInput()"
+                [disabled]="!speechSupported() || aiParsing()"
+                [attr.aria-label]="isListening() ? 'Stop voice recording' : 'Start voice recording'"
+                [title]="speechSupported() ? (isListening() ? 'Stop listening' : 'Speak expense') : 'Voice input not supported in this browser'"
+                class="absolute right-2.5 top-2.5 w-9 h-9 rounded-xl flex items-center justify-center transition"
+                [class.bg-rose-500]="isListening()"
+                [class.text-white]="isListening()"
+                [class.animate-pulse]="isListening()"
+                [class.bg-emerald-500/15]="!isListening() && speechSupported()"
+                [class.text-emerald-700]="!isListening() && speechSupported()"
+                [class.dark:text-emerald-300]="!isListening() && speechSupported()"
+                [class.hover:bg-emerald-500/25]="!isListening() && speechSupported()"
+                [class.opacity-40]="!speechSupported()"
+              >
+                <svg class="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  @if (isListening()) {
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 7.5A2.25 2.25 0 017.5 5.25h9a2.25 2.25 0 012.25 2.25v9a2.25 2.25 0 01-2.25 2.25h-9a2.25 2.25 0 01-2.25-2.25v-9z" />
+                  } @else {
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+                  }
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex sm:flex-col gap-2 shrink-0">
+              <button
+                type="button"
+                (click)="parseWithAi(lastInputMode)"
+                [disabled]="aiParsing() || !aiInput.trim()"
+                class="sg-btn-primary flex-1 sm:flex-none px-4 py-2.5 text-xs sm:text-sm min-h-[44px]"
+              >
+                @if (aiParsing()) {
+                  <span>Parsing...</span>
+                } @else {
+                  <span>Fill with AI</span>
+                }
+              </button>
+              @if (speechSupported()) {
+                <button
+                  type="button"
+                  (click)="toggleVoiceInput()"
+                  [disabled]="aiParsing()"
+                  class="sm:hidden px-3.5 py-2.5 rounded-xl text-xs font-bold border transition min-h-[44px]"
+                  [class.bg-rose-600]="isListening()"
+                  [class.border-rose-600]="isListening()"
+                  [class.text-white]="isListening()"
+                  [class.bg-white]="!isListening()"
+                  [class.dark:bg-white/5]="!isListening()"
+                  [class.border-slate-200]="!isListening()"
+                  [class.dark:border-white/10]="!isListening()"
+                  [class.text-slate-700]="!isListening()"
+                  [class.dark:text-slate-200]="!isListening()"
+                >
+                  {{ isListening() ? 'Stop Mic' : 'Speak' }}
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (isListening()) {
+            <div class="flex items-center gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
+              <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+              <span>Listening... Speak your expense clearly, then tap stop or pause.</span>
+            </div>
+          } @else if (!aiInput.trim()) {
+            <div class="flex flex-wrap gap-1.5">
+              @for (sample of aiExamples; track sample) {
+                <button
+                  type="button"
+                  (click)="useAiExample(sample)"
+                  class="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-emerald-400 transition"
+                >
+                  "{{ sample }}"
+                </button>
+              }
+            </div>
+          }
+
+          @if (aiError()) {
+            <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-medium">
+              {{ aiError() }}
+            </div>
+          }
+
+          @if (aiStatus() && !aiStatus()!.configured && aiStatus()!.message) {
+            <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs">
+              {{ aiStatus()!.message }}
+            </div>
+          }
+
+          @if (aiDraft(); as draft) {
+            <div class="p-3.5 rounded-xl bg-white/90 dark:bg-white/5 border border-emerald-200 dark:border-emerald-500/30 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">{{ draft.assistantSummary }}</p>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  {{ (draft.confidence * 100).toFixed(0) }}% match
+                </span>
+              </div>
+              @if (draft.warnings.length > 0) {
+                <ul class="space-y-1 text-xs text-amber-700 dark:text-amber-300 list-disc list-inside">
+                  @for (w of draft.warnings; track w) {
+                    <li>{{ w }}</li>
+                  }
+                </ul>
+              }
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  (click)="submit()"
+                  [disabled]="saving() || totalMinor() <= 0 || people().length === 0"
+                  class="sg-btn-primary py-1.5 px-3.5 text-xs"
+                >
+                  {{ saving() ? 'Saving...' : 'Confirm & Save Expense' }}
+                </button>
+                <span class="text-[11px] text-slate-500 dark:text-slate-400">or adjust any field below before saving.</span>
+              </div>
+            </div>
+          }
+        </div>
+      }
 
       @if (error()) {
         <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">{{ error() }}</div>
@@ -89,13 +275,20 @@ interface PersonOption {
               </div>
             } @else {
               <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Select Friend</label>
-                <select [(ngModel)]="selectedFriendId" (ngModelChange)="onFriendChange($event)" class="sg-input">
-                  <option value="">Choose a friend...</option>
-                  @for (f of friends(); track f.userId) {
-                    <option [value]="f.userId">{{ f.displayName }} ({{ f.email }})</option>
-                  }
-                </select>
+                @if (people().length > 2) {
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">AI Matched Friends</label>
+                  <div class="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    Splitting directly across {{ people().length }} people (switch to Group Expense or adjust below)
+                  </div>
+                } @else {
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Select Friend</label>
+                  <select [(ngModel)]="selectedFriendId" (ngModelChange)="onFriendChange($event)" class="sg-input">
+                    <option value="">Choose a friend...</option>
+                    @for (f of friends(); track f.userId) {
+                      <option [value]="f.userId">{{ f.displayName }} ({{ f.email }})</option>
+                    }
+                  </select>
+                }
               </div>
             }
           </div>
@@ -254,12 +447,13 @@ interface PersonOption {
     </div>
   `,
 })
-export class ExpenseFormComponent implements OnInit {
+export class ExpenseFormComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  private readonly ngZone = inject(NgZone);
 
   protected readonly categories = EXPENSE_CATEGORIES;
   protected readonly currencies = SUPPORTED_CURRENCIES;
@@ -272,6 +466,23 @@ export class ExpenseFormComponent implements OnInit {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly isEdit = signal(false);
+
+  // Voice & Text AI Quick-Add state
+  protected readonly aiStatus = signal<AiStatus | null>(null);
+  protected readonly aiParsing = signal(false);
+  protected readonly aiError = signal<string | null>(null);
+  protected readonly aiDraft = signal<ParsedExpenseDraft | null>(null);
+  protected readonly isListening = signal(false);
+  protected readonly speechSupported = signal(false);
+  protected aiInput = '';
+  protected lastInputMode: 'voice' | 'text' = 'text';
+  protected readonly aiExamples = [
+    'Dinner 1200 split equally yesterday',
+    'Cab 480 paid by me with friends',
+    'Groceries 2450 60% me 40% partner',
+  ];
+  private recognition: SpeechRecognitionInstance | null = null;
+  private capturedVoiceTranscript = false;
 
   protected editExpenseId: string | null = null;
   protected expectedETag: string | null = null;
@@ -329,6 +540,16 @@ export class ExpenseFormComponent implements OnInit {
     const qGroupId = this.route.snapshot.queryParamMap.get('groupId');
     const qFriendId = this.route.snapshot.queryParamMap.get('friendId');
 
+    if (!this.editExpenseId && !this.duplicateId) {
+      this.speechSupported.set(this.hasSpeechRecognition());
+      this.api.getAiStatus().subscribe({
+        next: (st) => this.aiStatus.set(st),
+        error: () => {
+          // Status pill stays hidden if status endpoint fails
+        },
+      });
+    }
+
     if (this.editExpenseId) {
       this.isEdit.set(true);
       this.loadExistingExpense(this.editExpenseId, false);
@@ -342,6 +563,244 @@ export class ExpenseFormComponent implements OnInit {
       this.mode = 'direct';
       this.selectedFriendId = qFriendId;
       this.loadDirectFriendPeople(qFriendId);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.stopSpeechRecognition(true);
+  }
+
+  private getSpeechRecognitionConstructor(): (new () => SpeechRecognitionInstance) | null {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionInstance;
+      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+    };
+    return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+  }
+
+  private hasSpeechRecognition(): boolean {
+    return typeof window !== 'undefined' && this.getSpeechRecognitionConstructor() !== null;
+  }
+
+  protected useAiExample(example: string): void {
+    this.aiInput = example;
+    this.lastInputMode = 'text';
+    this.aiError.set(null);
+  }
+
+  protected onAiEnterKey(event: Event): void {
+    const ke = event as KeyboardEvent;
+    if (ke.shiftKey) return;
+    ke.preventDefault();
+    if (this.aiInput.trim() && !this.aiParsing()) {
+      this.parseWithAi(this.lastInputMode);
+    }
+  }
+
+  protected toggleVoiceInput(): void {
+    if (this.isListening()) {
+      this.stopSpeechRecognition(false);
+      return;
+    }
+
+    const SpeechRec = this.getSpeechRecognitionConstructor();
+    if (!SpeechRec) {
+      this.aiError.set('Voice input is not supported in this browser. Type your expense above instead.');
+      return;
+    }
+
+    this.aiError.set(null);
+    this.capturedVoiceTranscript = false;
+    this.lastInputMode = 'voice';
+
+    const rec = new SpeechRec();
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.lang = navigator.language || 'en-IN';
+
+    rec.onresult = (event) => {
+      this.ngZone.run(() => {
+        let combined = '';
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0].transcript + ' ';
+        }
+        const cleaned = combined.trim();
+        if (cleaned) {
+          this.aiInput = cleaned;
+          this.capturedVoiceTranscript = true;
+        }
+      });
+    };
+
+    rec.onerror = (event) => {
+      this.ngZone.run(() => {
+        this.isListening.set(false);
+        this.recognition = null;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          this.aiError.set('Microphone access was denied. Enable mic permission or type your expense.');
+        } else if (event.error === 'no-speech') {
+          this.aiError.set('No speech was detected. Tap the mic and speak clearly.');
+        } else if (event.error && event.error !== 'aborted') {
+          this.aiError.set(`Voice recognition error (${event.error}). Try again or type above.`);
+        }
+      });
+    };
+
+    rec.onend = () => {
+      this.ngZone.run(() => {
+        const hadTranscript = this.capturedVoiceTranscript && this.aiInput.trim().length >= 2;
+        this.isListening.set(false);
+        this.recognition = null;
+        if (hadTranscript && !this.aiParsing()) {
+          this.parseWithAi('voice');
+        }
+      });
+    };
+
+    try {
+      this.recognition = rec;
+      this.isListening.set(true);
+      rec.start();
+    } catch {
+      this.isListening.set(false);
+      this.recognition = null;
+      this.aiError.set('Could not start voice recording. Try again or type above.');
+    }
+  }
+
+  private stopSpeechRecognition(abort: boolean): void {
+    if (!this.recognition) {
+      this.isListening.set(false);
+      return;
+    }
+    try {
+      if (abort) {
+        this.recognition.abort();
+      } else {
+        this.recognition.stop();
+      }
+    } catch {
+      // Ignore stop errors when already stopped
+    }
+    this.isListening.set(false);
+  }
+
+  protected parseWithAi(mode: 'voice' | 'text'): void {
+    const text = this.aiInput.trim();
+    if (text.length < 2) {
+      this.aiError.set('Please speak or type an expense description first.');
+      return;
+    }
+
+    if (this.isListening()) {
+      this.stopSpeechRecognition(true);
+    }
+
+    this.aiError.set(null);
+    this.aiParsing.set(true);
+
+    this.api
+      .parseAiExpense({
+        input: text,
+        defaultGroupId: this.mode === 'group' && this.selectedGroupId ? this.selectedGroupId : null,
+        inputMode: mode,
+      })
+      .subscribe({
+        next: (draft) => {
+          this.aiParsing.set(false);
+          this.aiDraft.set(draft);
+          this.applyAiDraft(draft);
+          this.toast.success('AI filled in the expense details. Review and save!');
+        },
+        error: (err) => {
+          this.aiParsing.set(false);
+          this.aiError.set(extractErrorMessage(err));
+        },
+      });
+  }
+
+  private applyAiDraft(draft: ParsedExpenseDraft): void {
+    this.error.set(null);
+    this.description = draft.description;
+    this.currency = draft.currency;
+    this.totalMajor = fromMinorUnits(draft.totalAmountMinor, draft.currency);
+    this.expenseDate = draft.expenseDate || todayIsoDate();
+    this.category = draft.category;
+    this.notes = draft.notes || '';
+    this.splitMethod = draft.splitMethod;
+
+    const payerMap = new Map(draft.payers.map((p) => [p.userId, p.amountMinor]));
+    const splitMap = new Map(draft.splits.map((s) => [s.userId, s]));
+    const meId = this.auth.currentUser()?.id || '';
+
+    this.multiPayerMode = draft.payers.length > 1;
+    this.singlePayerId = draft.payers[0]?.userId || meId;
+
+    if (draft.groupId) {
+      this.mode = 'group';
+      this.selectedGroupId = draft.groupId;
+      this.selectedFriendId = '';
+      this.api.getGroup(draft.groupId).subscribe({
+        next: (g) => {
+          const activeMembers = g.members.filter((m) => m.status === 'Active');
+          const count = Math.max(1, draft.splits.length || activeMembers.length);
+          const list: PersonOption[] = activeMembers.map((m) => {
+            const sp = splitMap.get(m.userId);
+            return {
+              userId: m.userId,
+              displayName: m.displayName,
+              email: m.email,
+              paidMajor: fromMinorUnits(payerMap.get(m.userId) ?? 0, draft.currency),
+              selected: !!sp,
+              exactMajor: sp?.exactAmountMinor != null ? fromMinorUnits(sp.exactAmountMinor, draft.currency) : 0,
+              percentage: sp?.percentage ?? Number((100 / count).toFixed(2)),
+              ratio: sp?.ratio ?? 1,
+            };
+          });
+          this.people.set(list);
+          if (!this.singlePayerId || !list.some((p) => p.userId === this.singlePayerId)) {
+            this.singlePayerId = list.some((p) => p.userId === meId) ? meId : list[0]?.userId || '';
+          }
+          this.syncSinglePayer();
+          this.recalcPreview();
+        },
+      });
+    } else {
+      this.mode = 'direct';
+      this.selectedGroupId = '';
+      const otherParticipant = draft.matchedParticipants.find((p) => p.userId !== meId);
+      this.selectedFriendId = draft.matchedParticipants.length <= 2 ? (otherParticipant?.userId || '') : '';
+
+      const participantIds = new Map<string, string>();
+      draft.matchedParticipants.forEach((p) => participantIds.set(p.userId, p.displayName));
+      draft.payers.forEach((p) => {
+        if (!participantIds.has(p.userId)) participantIds.set(p.userId, p.userId);
+      });
+      draft.splits.forEach((s) => {
+        if (!participantIds.has(s.userId)) participantIds.set(s.userId, s.userId);
+      });
+
+      const count = Math.max(1, draft.splits.length || participantIds.size);
+      const list: PersonOption[] = Array.from(participantIds.entries()).map(([userId, displayName]) => {
+        const sp = splitMap.get(userId);
+        return {
+          userId,
+          displayName: userId === meId && !displayName.includes('(You)') ? `${displayName} (You)` : displayName,
+          email: '',
+          paidMajor: fromMinorUnits(payerMap.get(userId) ?? 0, draft.currency),
+          selected: !!sp,
+          exactMajor: sp?.exactAmountMinor != null ? fromMinorUnits(sp.exactAmountMinor, draft.currency) : 0,
+          percentage: sp?.percentage ?? Number((100 / count).toFixed(2)),
+          ratio: sp?.ratio ?? 1,
+        };
+      });
+
+      this.people.set(list);
+      if (!this.singlePayerId || !list.some((p) => p.userId === this.singlePayerId)) {
+        this.singlePayerId = list.some((p) => p.userId === meId) ? meId : list[0]?.userId || '';
+      }
+      this.syncSinglePayer();
+      this.recalcPreview();
     }
   }
 

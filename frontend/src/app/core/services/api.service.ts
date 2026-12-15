@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AdminUser,
+  AiStatus,
   AuditEvent,
   CreateExpenseRequest,
   CreateSettlementRequest,
@@ -23,6 +24,8 @@ import {
   GroupMemberRole,
   GroupPermissions,
   PagedResult,
+  ParseAiExpenseRequest,
+  ParsedExpenseDraft,
   ReportSummary,
   Settlement,
   SettlementStatus,
@@ -273,5 +276,14 @@ export class ApiService {
     let httpParams = new HttpParams().set('pageSize', pageSize);
     if (aggregateType) httpParams = httpParams.set('aggregateType', aggregateType);
     return this.http.get<PagedResult<AuditEvent>>('/api/admin/audit-events', { params: httpParams });
+  }
+
+  // AI Expense Assistant (Azure AI Foundry / Microsoft Agent Framework)
+  getAiStatus(): Observable<AiStatus> {
+    return this.http.get<AiStatus>('/api/ai/status');
+  }
+
+  parseAiExpense(payload: ParseAiExpenseRequest): Observable<ParsedExpenseDraft> {
+    return this.http.post<ParsedExpenseDraft>('/api/ai/expenses/parse', payload);
   }
 }

@@ -20,3 +20,20 @@ public sealed class JwtOptions
     public int AccessTokenMinutes { get; set; } = 60;
     public bool ExposeResetTokenPreview { get; set; } = false;
 }
+
+public sealed class AzureFoundryOptions
+{
+    public const string SectionName = "AzureFoundry";
+
+    /// <summary>Azure AI Foundry or Azure OpenAI endpoint URL.</summary>
+    public string? Endpoint { get; set; }
+
+    /// <summary>API key for Azure AI Foundry / Azure OpenAI (optional when UseManagedIdentity is true).</summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>Model deployment name in Azure AI Foundry (defaults to gpt-4.1-mini).</summary>
+    public string? DeploymentName { get; set; }
+
+    /// <summary>When true and ApiKey is empty, authenticate using DefaultAzureCredential.</summary>
+    public bool UseManagedIdentity { get; set; } = false;
+}
