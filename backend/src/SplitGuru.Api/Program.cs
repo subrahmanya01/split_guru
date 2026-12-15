@@ -11,7 +11,7 @@ using SplitGuru.Domain.Entities;
 using SplitGuru.Domain.Enums;
 using SplitGuru.Infrastructure;
 using SplitGuru.Infrastructure.Configuration;
-using SplitGuru.Infrastructure.Cosmos;
+using SplitGuru.Infrastructure.Postgres;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -75,7 +75,7 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "SplitGuru API",
         Version = "v1",
-        Description = "Expense sharing, splitting, balance calculation, and settlement API."
+        Description = "Expense sharing, splitting, balance calculation, and settlement API (PostgreSQL / Neon)."
     });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
@@ -94,12 +94,16 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// Initialize Cosmos DB database/containers when running against Azure Cosmos DB
-var cosmosInitializer = app.Services.GetService<CosmosDbInitializer>();
-var cosmosOpts = builder.Configuration.GetSection(CosmosDbOptions.SectionName).Get<CosmosDbOptions>();
-if (cosmosInitializer is not null && (cosmosOpts?.AutoCreateDatabaseAndContainers ?? true))
+// Initialize PostgreSQL schema when connected to Neon/PostgreSQL
+var dbOpts = builder.Configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>();
+if (dbOpts?.AutoCreateSchema ?? true)
 {
-    await cosmosInitializer.InitializeAsync();
+    using var scope = app.Services.CreateScope();
+    var pgInitializer = scope.ServiceProvider.GetService<PostgresDbInitializer>();
+    if (pgInitializer is not null)
+    {
+        await pgInitializer.InitializeAsync();
+    }
 }
 
 // Optional SystemAdmin seed for local development
@@ -141,12 +145,21 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("FrontendPolicy");
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "healthy", service = "SplitGuru.Api" })).AllowAnonymous();
 app.MapControllers();
+app.Map("/api/{**slug}", () => Results.NotFound()).AllowAnonymous();
+
+var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+if (File.Exists(Path.Combine(webRoot, "index.html")))
+{
+    app.MapFallbackToFile("index.html").AllowAnonymous();
+}
 
 app.Run();
 

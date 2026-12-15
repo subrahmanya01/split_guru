@@ -1,26 +1,10 @@
-using Newtonsoft.Json;
-using SplitGuru.Domain.Entities;
 using SplitGuru.Domain.Enums;
 
-namespace SplitGuru.Infrastructure.Cosmos;
+namespace SplitGuru.Infrastructure.Postgres;
 
-public static class CosmosContainerNames
+public sealed class UserRow
 {
-    public const string Users = "Users";
-    public const string AuthTokens = "AuthTokens";
-    public const string Friendships = "Friendships";
-    public const string Groups = "Groups";
-    public const string GroupMembers = "GroupMembers";
-    public const string Expenses = "Expenses";
-    public const string Settlements = "Settlements";
-    public const string IdempotencyRecords = "IdempotencyRecords";
-    public const string UserBalanceViews = "UserBalanceViews";
-    public const string AuditEvents = "AuditEvents";
-}
-
-public sealed class UserDocument
-{
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string NormalizedEmail { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
@@ -36,13 +20,13 @@ public sealed class UserDocument
     public UserRole Role { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class AuthTokenDocument
+public sealed class AuthTokenRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("userId")] public string UserId { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
     public string TokenType { get; set; } = string.Empty; // "Refresh", "PasswordReset", "EmailVerify"
     public string TokenHash { get; set; } = string.Empty;
     public DateTimeOffset ExpiresAt { get; set; }
@@ -52,10 +36,10 @@ public sealed class AuthTokenDocument
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public sealed class FriendshipDocument
+public sealed class FriendshipRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("userId")] public string UserId { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
     public string FriendUserId { get; set; } = string.Empty;
     public string PairKey { get; set; } = string.Empty;
     public string RequestGroupId { get; set; } = string.Empty;
@@ -64,12 +48,12 @@ public sealed class FriendshipDocument
     public string InitiatedByUserId { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class GroupDocument
+public sealed class GroupRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string? ImageUrl { get; set; }
@@ -77,29 +61,29 @@ public sealed class GroupDocument
     public string DefaultCurrency { get; set; } = "INR";
     public string CreatedByUserId { get; set; } = string.Empty;
     public bool IsArchived { get; set; }
-    public GroupPermissionsConfig Permissions { get; set; } = new();
+    public string PermissionsJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class GroupMemberDocument
+public sealed class GroupMemberRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("groupId")] public string GroupId { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string GroupId { get; set; } = string.Empty;
     public string UserId { get; set; } = string.Empty;
     public GroupMemberRole Role { get; set; }
     public GroupMemberStatus Status { get; set; }
     public string? InvitedByUserId { get; set; }
     public DateTimeOffset JoinedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class ExpenseDocument
+public sealed class ExpenseRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("partitionKey")] public string PartitionKey { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string PartitionKey { get; set; } = string.Empty;
     public string? GroupId { get; set; }
     public string Description { get; set; } = string.Empty;
     public string Currency { get; set; } = "INR";
@@ -111,24 +95,24 @@ public sealed class ExpenseDocument
     public string? AttachmentFileName { get; set; }
     public string CreatedByUserId { get; set; } = string.Empty;
     public string? UpdatedByUserId { get; set; }
-    public List<ExpensePayer> Payers { get; set; } = [];
-    public List<ExpenseSplit> Splits { get; set; } = [];
+    public string PayersJson { get; set; } = "[]";
+    public string SplitsJson { get; set; } = "[]";
     public SplitMethod SplitMethod { get; set; }
     public ExpenseStatus Status { get; set; }
     public string? ReversalReason { get; set; }
     public string? ReversedByUserId { get; set; }
     public DateTimeOffset? ReversedAt { get; set; }
-    public List<string> ParticipantUserIds { get; set; } = [];
+    public string[] ParticipantUserIds { get; set; } = [];
     public string? IdempotencyKey { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class SettlementDocument
+public sealed class SettlementRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("partitionKey")] public string PartitionKey { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string PartitionKey { get; set; } = string.Empty;
     public string? GroupId { get; set; }
     public string PayerUserId { get; set; } = string.Empty;
     public string RecipientUserId { get; set; } = string.Empty;
@@ -150,33 +134,32 @@ public sealed class SettlementDocument
     public string? IdempotencyKey { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class IdempotencyDocument
+public sealed class IdempotencyRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("userId")] public string UserId { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
     public string Operation { get; set; } = string.Empty;
     public string RequestHash { get; set; } = string.Empty;
     public string ResourceId { get; set; } = string.Empty;
-    public string ResponseJson { get; set; } = string.Empty;
+    public string ResponseJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public sealed class UserBalanceViewDocument
+public sealed class UserBalanceViewRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("userId")] public string UserId { get; set; } = string.Empty;
-    public List<CurrencyBalanceSummary> SummariesByCurrency { get; set; } = [];
+    public string UserId { get; set; } = string.Empty;
+    public string SummariesJson { get; set; } = "[]";
     public DateTimeOffset RebuiltAt { get; set; }
-    [JsonProperty("_etag")] public string? ETag { get; set; }
+    public string ETag { get; set; } = string.Empty;
 }
 
-public sealed class AuditEventDocument
+public sealed class AuditEventRow
 {
-    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
-    [JsonProperty("aggregateId")] public string AggregateId { get; set; } = string.Empty;
+    public string Id { get; set; } = string.Empty;
+    public string AggregateId { get; set; } = string.Empty;
     public string AggregateType { get; set; } = string.Empty;
     public string Action { get; set; } = string.Empty;
     public string ActorUserId { get; set; } = string.Empty;

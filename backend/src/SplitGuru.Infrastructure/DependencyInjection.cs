@@ -1,12 +1,12 @@
-using Microsoft.Azure.Cosmos;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SplitGuru.Application.Interfaces;
 using SplitGuru.Application.Services;
 using SplitGuru.Domain.Services;
 using SplitGuru.Infrastructure.Configuration;
-using SplitGuru.Infrastructure.Cosmos;
 using SplitGuru.Infrastructure.InMemory;
+using SplitGuru.Infrastructure.Postgres;
 using SplitGuru.Infrastructure.Security;
 
 namespace SplitGuru.Infrastructure;
@@ -15,7 +15,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddSplitGuruServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<CosmosDbOptions>(configuration.GetSection(CosmosDbOptions.SectionName));
+        services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 
         // Pure domain engines
@@ -26,35 +26,40 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasherService, AspNetPasswordHasherService>();
         services.AddSingleton<ITokenService, JwtTokenService>();
 
-        // Persistence provider selection: Cosmos DB vs In-Memory Cosmos-compatible store
-        var cosmosOptions = configuration.GetSection(CosmosDbOptions.SectionName).Get<CosmosDbOptions>() ?? new CosmosDbOptions();
-        var useCosmos = string.Equals(cosmosOptions.Provider, "Cosmos", StringComparison.OrdinalIgnoreCase) &&
-                        (!string.IsNullOrWhiteSpace(cosmosOptions.ConnectionString) ||
-                         (!string.IsNullOrWhiteSpace(cosmosOptions.AccountEndpoint) && !string.IsNullOrWhiteSpace(cosmosOptions.AccountKey)));
+        // Resolve Neon PostgreSQL connection string from Database:ConnectionString, ConnectionStrings:DefaultConnection, or DATABASE_URL
+        var dbOptions = configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
+        var rawConnString = !string.IsNullOrWhiteSpace(dbOptions.ConnectionString)
+            ? dbOptions.ConnectionString
+            : configuration.GetConnectionString("DefaultConnection")
+              ?? Environment.GetEnvironmentVariable("DATABASE_URL");
 
-        if (useCosmos)
+        var usePostgres = !string.Equals(dbOptions.Provider, "InMemory", StringComparison.OrdinalIgnoreCase)
+                          && !string.IsNullOrWhiteSpace(rawConnString);
+
+        if (usePostgres)
         {
-            services.AddSingleton(sp =>
-            {
-                var clientOptions = new CosmosClientOptions
-                {
-                    ApplicationName = "SplitGuru.Api"
-                };
+            var normalizedConn = PostgresConnectionStringHelper.Normalize(rawConnString!);
 
-                return !string.IsNullOrWhiteSpace(cosmosOptions.ConnectionString)
-                    ? new CosmosClient(cosmosOptions.ConnectionString, clientOptions)
-                    : new CosmosClient(cosmosOptions.AccountEndpoint, cosmosOptions.AccountKey, clientOptions);
+            services.AddDbContext<SplitGuruDbContext>(options =>
+            {
+                options.UseNpgsql(normalizedConn, npgsql =>
+                {
+                    npgsql.EnableRetryOnFailure(
+                        maxRetryCount: 5,
+                        maxRetryDelay: TimeSpan.FromSeconds(10),
+                        errorCodesToAdd: null);
+                });
             });
 
-            services.AddSingleton(sp => new CosmosDbInitializer(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IUserRepository>(sp => new CosmosUserRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IFriendshipRepository>(sp => new CosmosFriendshipRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IGroupRepository>(sp => new CosmosGroupRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IExpenseRepository>(sp => new CosmosExpenseRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<ISettlementRepository>(sp => new CosmosSettlementRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IIdempotencyRepository>(sp => new CosmosIdempotencyRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IAuditRepository>(sp => new CosmosAuditRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
-            services.AddSingleton<IUserBalanceViewRepository>(sp => new CosmosUserBalanceViewRepository(sp.GetRequiredService<CosmosClient>(), cosmosOptions.DatabaseName));
+            services.AddScoped<PostgresDbInitializer>();
+            services.AddScoped<IUserRepository, PostgresUserRepository>();
+            services.AddScoped<IFriendshipRepository, PostgresFriendshipRepository>();
+            services.AddScoped<IGroupRepository, PostgresGroupRepository>();
+            services.AddScoped<IExpenseRepository, PostgresExpenseRepository>();
+            services.AddScoped<ISettlementRepository, PostgresSettlementRepository>();
+            services.AddScoped<IIdempotencyRepository, PostgresIdempotencyRepository>();
+            services.AddScoped<IAuditRepository, PostgresAuditRepository>();
+            services.AddScoped<IUserBalanceViewRepository, PostgresUserBalanceViewRepository>();
         }
         else
         {

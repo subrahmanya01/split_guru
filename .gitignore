@@ -9,6 +9,7 @@
 **/node_modules/
 **/dist/
 **/.angular/
+backend/src/SplitGuru.Api/wwwroot/
 
 # OS & logs
 .DS_Store

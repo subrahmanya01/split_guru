@@ -1,16 +1,13 @@
 namespace SplitGuru.Infrastructure.Configuration;
 
-public sealed class CosmosDbOptions
+public sealed class DatabaseOptions
 {
-    public const string SectionName = "CosmosDb";
+    public const string SectionName = "Database";
 
-    /// <summary>"InMemory" or "Cosmos".</summary>
-    public string Provider { get; set; } = "InMemory";
+    /// <summary>"Postgres" or "InMemory".</summary>
+    public string Provider { get; set; } = "Postgres";
     public string? ConnectionString { get; set; }
-    public string? AccountEndpoint { get; set; }
-    public string? AccountKey { get; set; }
-    public string DatabaseName { get; set; } = "SplitGuruDb";
-    public bool AutoCreateDatabaseAndContainers { get; set; } = true;
+    public bool AutoCreateSchema { get; set; } = true;
 }
 
 public sealed class JwtOptions
